@@ -1,0 +1,66 @@
+as  irq da  gpe ficam em 
+
+ls /sys/firmware/acpi/interrupts/
+
+para desabilitar alguma interrupcao de gpe pode ser feita no boot ou no sistema 
+usando o comando 
+
+echo disable | sudo tee /sys/firmware/acpi/interrupts/gpe17
+
+neste caso vai desabilitar a gpe numero 17
+
+
+
+O ec  tambem cria uma interrupcao. Para configurar a interrupcao ele usa no arquivo
+ec.c 
+
+static acpi_status
+ec_parse_device(acpi_handle handle, u32 Level, void *context, void **retval)
+{
+	acpi_status status;
+	unsigned long long tmp = 0;
+	struct acpi_ec *ec = context;
+
+	/* clear addr values, ec_parse_io_ports depend on it */
+	ec->command_addr = ec->data_addr = 0;
+
+	status = acpi_walk_resources(handle, METHOD_NAME__CRS,
+				     ec_parse_io_ports, ec);
+	if (ACPI_FAILURE(status))
+		return status;
+	if (ec->data_addr == 0 || ec->command_addr == 0)
+		return AE_OK;
+
+	/* Get GPE bit assignment (EC events). */
+	/* TODO: Add support for _GPE returning a package */
+	status = acpi_evaluate_integer(handle, "_GPE", NULL, &tmp);
+	if (ACPI_SUCCESS(status))
+		ec->gpe = tmp;
+	/*
+	 * Errors are non-fatal, allowing for ACPI Reduced Hardware
+	 * platforms which use GpioInt instead of GPE.
+	 */
+
+	/* Use the global lock for all EC transactions? */
+	tmp = 0;
+	acpi_evaluate_integer(handle, "_GLK", NULL, &tmp);
+	ec->global_lock = tmp;
+	ec->handle = handle;
+	return AE_CTRL_TERMINATE;
+}
+
+a funcao abaixo  executa um metodo ou um objeto
+status = acpi_evaluate_integer(handle, "_GPE", NULL, &tmp);
+
+no meu caso o objeto é 
+
+Name (_GPE, 0x03)
+entao tmp  recebera o valor de 0x03 e sera esse o valor da irq do ec
+ ls /sys/firmware/acpi/interrupts/gpe03
+ se desabilitar esta gpe03 todos os devices que estao no ec parao de alterar o estado por nao 
+ ter IRQ ativa 
+eu realizei alteracao no source forcando o tmp ser 0x04  e a irq nao funcionou
+
+
+A diferenca entre metodo e objeto é que o obeto é estatico sempre retorna mesmo
+resultado
